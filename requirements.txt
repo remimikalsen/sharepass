@@ -22,7 +22,7 @@ attrs==26.1.0
     # via aiohttp
 cffi==2.1.1
     # via cryptography
-cryptography==50.0.2
+cryptography==51.0.1
     # via -r requirements.in
 frozenlist==1.8.0
     # via
