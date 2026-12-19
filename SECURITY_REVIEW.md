@@ -1,6 +1,6 @@
 # Security Review - CredShare (sharepass)
 
-**Review date:** 2026-10-31 (section 0; the September 2026 review follows unchanged except where marked)
+**Review date:** 2026-10-31 (section 0; the September 2026 review follows unchanged except where marked), with a dependency update on 2026-12-19
 **Reviewer:** AI-assisted security audit (Claude), verified locally with pip-audit, npm audit, bandit, OpenGrep, Trivy (repository and image), flake8, the unit suite (60 tests) and the Playwright end-to-end suite (5 tests)
 **Project:** CredShare, version 1.3.18 at the time of review, branch `security-update-oct-2026`
 
@@ -13,6 +13,27 @@ CredShare is a small aiohttp service for one-time secret sharing. Secrets are en
 This review went a level deeper alongside the September 2026 redesign and found one high and several medium weaknesses, all fixed in the same change set with regression tests. A focused review of the finished branch found no further high or medium issues; three low-severity observations remain open and are listed below.
 
 **Overall security grade after remediation: A-**. Residual risks are inherent to an anonymous secret-sharing service and are listed in section 9.
+
+---
+
+## December 2026 dependency update
+
+A dependency and scanner pass on 2026-12-19, with no application code changes. Every pull request since 2026-12-04 had failed within seconds in `Trivy Filesystem Scan`, `Trivy Image Scan` and `check_and_test`: all three start with `npm audit --audit-level=high` (the image scan through the audit step in `Dockerfile.sharepass`), and a critical advisory for a build-time transitive dependency was published on 2026-12-01.
+
+| Severity | Finding | Fix |
+|----------|---------|-----|
+| Critical (build tooling only) | cross-spawn 6.0.6, pulled in by the dev dependency `shx` through shelljs and execa: command and argument injection when spawning on Windows (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f). Never part of the image or the bundle, but it failed the `npm audit` gate in every workflow and in the Docker build | cross-spawn 6.0.10 via `npm update` |
+| Moderate (build tooling only) | semver 5.7.2 (ReDoS in range parsing, GHSA-rfgr-cjwv-66j6) and terser 5.51.2 (input source map leak, GHSA-6jpm-p5cq-9q44) | semver 5.7.3, terser 5.51.4; webpack 5.113.0, webpack-cli 7.3.3 |
+| Low (dev tooling only) | filelock 4.2.5 in `requirements-dev.txt` carried 30 advisories | filelock 4.5.2; `requirements-dev.txt` recompiled |
+| Low | OpenGrep reported `dependabot-missing-cooldown` for all four ecosystems in `.github/dependabot.yml`. The alerts had been open in the Security tab since October, but the pinned OpenGrep 1.12.0 exited 0 on them, and pull-request scans only cover changed files | `cooldown: default-days: 7` on every ecosystem, matching `min-release-age=7` in `.npmrc`; OpenGrep 1.33.1 in CI, which fails on the finding |
+| Info | The workflows ran `npm audit` on Node 25, end of life since June 2026, while the image builds on Node 26 | `node-version: '26'` in all three workflows |
+| Info | GitHub Actions pins behind; codeql-action 4.39.7 fixes GHSA-r4rr-x8p7-qv2x (in `codeql-action/init`, which this repository does not use) | setup-node 7.2.0, codeql-action 4.39.7, create-github-app-token 3.4.0, action-gh-release 3.0.5, each SHA checked against its tag |
+
+`requirements.txt` and `requirements-dev.txt` are now compiled under Python 3.15, the version the image runs, with cryptography 51.0.1 and idna 3.22. `typing-extensions` drops out of both files because aiohttp and aiosignal only require it below Python 3.13. Versions published less than seven days before the review were left for the next round, except the codeql-action security release.
+
+Verification on the review date: `npm audit` 0 findings; pip-audit clean for both requirement files; bandit clean; OpenGrep (`--config auto`) 0 findings; `trivy fs` clean, dev dependencies included; `trivy image` on the rebuilt image 0 CRITICAL and no finding with a fix available (15 HIGH CVEs across 51 Debian package entries, all without a fix from Debian, unchanged by this update); flake8 clean, 64 unit tests and 5 end-to-end tests pass in the test image; the rebuilt highlight bundle is byte-identical to the committed one.
+
+**Not done in this update:** OpenGrep 2.x (2.1.0 cannot parse the current `auto` ruleset and silently runs no rules; 2.2.0 works but was three days old); the black pre-commit hook stays at 25.11.0 because 26.x reformats `app/app.py`; `shx` and the `glob` override in `package.json` are no longer used by any script and could be removed, which would drop cross-spawn, semver, shelljs and execa from the lockfile altogether.
 
 ---
 
@@ -81,7 +102,7 @@ A separate review of the finished branch, focused on newly introduced code, foun
 
 - **Python:** `requirements.txt` is pinned via pip-compile; dev and test tooling live in `requirements-dev.txt` and are not installed in the image. `pip-audit -r requirements.txt` reported no known vulnerabilities on the review date. pip-audit and bandit run in `.github/workflows/security.yaml` and as pre-commit hooks.
 - **JavaScript:** `.npmrc` sets `ignore-scripts=true`, `strict-ssl=true`, `audit-level=high` and `package-lock=true`. `npm audit --audit-level=high` runs in the Dockerfile before install and in every workflow. The only runtime dependency is highlight.js (core plus JSON and YAML grammars); `feather-icons` and `prismjs` were removed in the redesign. The `glob` override remains.
-- GitHub Actions are pinned to full commit SHAs with the version in a trailing comment (done 2026-09-04; the previous `trivy-action@0.33.1` reference pointed at a tag that does not exist, the tag is `v0.33.1`). Dependabot was added in October 2026 for pip, npm, GitHub Actions and Docker base images.
+- GitHub Actions are pinned to full commit SHAs with the version in a trailing comment (done 2026-09-04; the previous `trivy-action@0.33.1` reference pointed at a tag that does not exist, the tag is `v0.33.1`). Dependabot was added in October 2026 for pip, npm, GitHub Actions and Docker base images. Since December 2026 it waits seven days before proposing a newly published version (`cooldown`), the same quarantine `.npmrc` applies with `min-release-age`.
 
 ## 4. Scanning and CI
 
@@ -96,12 +117,12 @@ Verified present in the workflows:
 ## 5. Container and deployment
 
 - Multi-stage build; only the webpack bundle is copied from the Node stage, never `node_modules`.
-- Final image: `python:3.14-slim`, non-root `appuser`, application code owned by root and read-only to the app, only `/app/database` writable (SQLite file and the IP-hash salt), pip removed after install, `PYTHONDONTWRITEBYTECODE=1`.
+- Final image: `python:3.15-slim`, non-root `appuser`, application code owned by root and read-only to the app, only `/app/database` writable (SQLite file and the IP-hash salt), pip removed after install, `PYTHONDONTWRITEBYTECODE=1`.
 - Health check calls `/healthz` on loopback with Python only (no curl in the image).
 - `docker-compose.yml`: port bound to `127.0.0.1`, `read_only: true`, `cap_drop: [ALL]`, `no-new-privileges:true`, `tmpfs /tmp`, database on a named volume.
 - The redesign kit (`redesign/`) and development files are excluded from the build context via `.dockerignore`.
-- **Base images:** `node:26-alpine` (since October 2026; Node 25 went end of life in June 2026) and `python:3.14-slim`. The final stage runs `apt-get upgrade` so Debian security updates published after the base image are included. **Open:** base image digests are not pinned.
-- **Accepted base-image findings:** the three `perl-base` CRITICAL CVEs accepted in September (CVE-2026-13221, CVE-2026-42496, CVE-2026-8376) were fixed by Debian in October and are pulled in by the upgrade step; `.trivyignore` is empty again. What remains in the Debian layer is a tail of HIGH findings in essential system packages (util-linux, ncurses, systemd libraries) that Debian marks as affected with no fix. Everything installed by the application itself (Python packages) is clean, and `setuptools` in the image is current.
+- **Base images:** `node:26-alpine` (since October 2026; Node 25 went end of life in June 2026) and `python:3.15-slim`. The final stage runs `apt-get upgrade` so Debian security updates published after the base image are included. **Open:** base image digests are not pinned.
+- **Accepted base-image findings:** the three `perl-base` CRITICAL CVEs accepted in September (CVE-2026-13221, CVE-2026-42496, CVE-2026-8376) were fixed by Debian in October and are pulled in by the upgrade step; `.trivyignore` is empty again. What remains in the Debian layer is a tail of HIGH findings in essential system packages (util-linux, ncurses, systemd libraries, and as of December 2026 six in libsqlite3 that concern FTS5, session changesets and the `.recover` shell command, none of which the application uses) that Debian marks as affected with no fix. Everything installed by the application itself (Python packages) is clean, and `setuptools` in the image is current.
 - **Recommendation:** terminate TLS at a reverse proxy, set `HTTPS_ONLY=true`, `PUBLIC_BASE_URL`, `TRUSTED_PROXY_COUNT` to match the number of proxies and, where possible, `TRUSTED_PROXY_IPS`.
 
 ## 6. Application configuration and headers

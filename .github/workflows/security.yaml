@@ -21,9 +21,9 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup Node.js for npm audit
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '25'
+          node-version: '26'
 
       - name: Run npm audit
         run: |
@@ -90,7 +90,7 @@ jobs:
 
       - name: Upload Trivy results to GitHub Security tab
         if: always()
-        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: 'trivy-results-fs.sarif'
           category: 'trivy-filesystem'
@@ -150,7 +150,7 @@ jobs:
 
       - name: Upload Trivy image results to GitHub Security tab
         if: always()
-        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: 'trivy-results-image.sarif'
           category: 'trivy-image'
@@ -166,12 +166,12 @@ jobs:
 
       - name: Run Opengrep SAST scan
         run: |
-          wget https://github.com/opengrep/opengrep/releases/download/v1.12.0/opengrep_manylinux_x86 -O opengrep
+          wget https://github.com/opengrep/opengrep/releases/download/v1.33.1/opengrep_manylinux_x86 -O opengrep
           chmod +x opengrep
           ./opengrep ci --sarif --sarif-output opengrep_report.sarif --config auto --suppress-errors
         shell: bash -l {0}
 
       - name: Upload OpenGrep results to GitHub Security tab
-        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: 'opengrep_report.sarif'

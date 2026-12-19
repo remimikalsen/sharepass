@@ -1,12 +1,18 @@
 # Keeps the pinned Python and npm dependencies, the SHA-pinned GitHub Actions and the Docker
 # base images current. Every security-relevant pin in this repository is covered here, so a
 # published fix shows up as a pull request instead of waiting for the next manual audit.
+#
+# Every ecosystem waits 7 days before proposing a newly published version (cooldown), the
+# same quarantine .npmrc applies with min-release-age, so a hijacked or broken release has
+# time to be noticed and pulled first. Security updates are not delayed by the cooldown.
 version: 2
 updates:
   - package-ecosystem: pip
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       python-dependencies:
         patterns: ["*"]
@@ -15,6 +21,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       npm-dependencies:
         patterns: ["*"]
@@ -23,6 +31,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       github-actions:
         patterns: ["*"]
@@ -33,6 +43,8 @@ updates:
       - /tests-docker
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       docker-images:
         patterns: ["*"]
