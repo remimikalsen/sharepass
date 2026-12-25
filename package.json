@@ -11,11 +11,11 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "highlight.js": "^11.11.1"
+    "highlight.js": "^11.13.0"
   },
   "devDependencies": {
     "shx": "^0.4.0",
-    "webpack": "^5.113.0",
+    "webpack": "^5.114.0",
     "webpack-cli": "^7.3.3"
   },
   "overrides": {
